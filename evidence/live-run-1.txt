@@ -1,0 +1,101 @@
+Tender Box v0.1.0 -- live run 1 on GenLayer Studionet
+=====================================================
+
+Network:      GenLayer Studionet (chain id 61999), RPC https://studio.genlayer.com/api
+Date:         2026-12-07, 10:12-10:36 UTC
+Contract:     0x35Fa260fEcD4A47B167425145518BaeDFd7087FD
+Explorer:     https://explorer-studio.genlayer.com/address/0x35Fa260fEcD4A47B167425145518BaeDFd7087FD
+Source:       contracts/tender_box.py, SHA-256 7b57b867876db507a2fc51e0e2b2b981784f17b4428a3b3563a59c51206f9843
+              (the file deployed in Studio was compared byte for byte with this file before deploying: same SHA-256)
+How:          Studio web UI (Run and Debug, "Normal (Full Consensus)", Simulation Mode off), three Studio test accounts.
+              The validators ran their own models; nothing was mocked. Every transaction below was read back from the
+              Studionet RPC (eth_getTransactionByHash) after it was FINALIZED.
+
+Accounts (Studio test accounts, test network, no money)
+-------------------------------------------------------
+owner     0x7A23cDe01d7cF51dd0Df9f46a2e6731Cd2Ca0730
+bidder A  0x8A068625d23c3be959849ae1D117E7dD1B22d85e   price 300000 cents, proposal evidence/proposal_a.txt
+bidder B  0xFE6fF654691000454765885D67A302A4B5463c7d   price 200000 cents, proposal evidence/proposal_b.txt
+
+Commitments were computed offline with scripts/commitment.py (never sent to a node before the reveal):
+  A  python3 scripts/commitment.py 0 0x8a068625d23c3be959849ae1d117e7dd1b22d85e 300000 evidence/proposal_a.txt Kq7Rt2Vx9Lm4Np8Qw3Zy6Bc1
+     -> 468e82ae7e620c49a18f00f227fdbea8d7f4c6d75c9b0aad9b0e835ea2ce7426
+  B  python3 scripts/commitment.py 0 0xfe6ff654691000454765885d67a302a4b5463c7d 200000 evidence/proposal_b.txt Hd5Fg8Jk2Mn6Pq9Rs3Tv7Wx4
+     -> 057674873ab5c1cd58f8df815644fb4f8634da1b05034e15d9406c04f3e5e828
+(The salts are published here only because both bids have been revealed.)
+
+Tender 0 as opened
+------------------
+title          Community radio website rebuild
+brief          "We run a small community radio station and need our website rebuilt: a schedule page, a live player and an
+               archive of past shows. The work must be finished within eight weeks and handed over with documentation."
+criteria       DELIVERY_PLAN  weight 3  mandatory  "A dated plan that delivers the schedule page, live player and archive
+                                                    within eight weeks."
+               TEAM           weight 2  optional   "Named people with relevant experience in audio streaming or radio websites."
+               HANDOVER       weight 1  optional   "Documentation and training so volunteers can run the site after delivery."
+price weight   30 %      budget 500000 cents      windows: commit 600 s, reveal 600 s, accept 600 s
+opened 1796638378, commit_until 1796638978, reveal_until 1796639578 (seconds since the epoch, consensus time)
+
+Transactions (all FINALIZED, leader rotation 0)
+------------------------------------------------
+ 1  deploy (owner)               0xa7349d1a8cc2624b1dac352bd9eed70bcf7e31c0283099131e0fd6276c67bda1
+                                 3 agree, 2 idle
+ 2  open_tender (owner)          0x701c23eba55465130eac0c34b176f07ec9a70190c794dbf082876626637b5903
+                                 {"commit_until": 1796638978, "id": 0, "reveal_until": 1796639578}; 3 agree, 2 idle
+ 3  commit (A)                   0x8c28f0ad6c48714d26f09fbfb14d596d7857588a04e36f91f74b8ae3f091716d
+                                 {"order": 0}; 3 agree, 2 idle
+ 4  commit (B)                   0x1dbd2d824dfb5cbb76eccb3135ae88b7975e920655a65995bf0c68960043a63e
+                                 {"order": 1}; 3 agree, 2 idle
+    -> get_tender_json(0) read after both commits: the two commitments are stored; neither proposal text nor any
+       price appears anywhere in the tender.
+ 5  reveal (B)                   0x9b26860008394434c55a1ffe558c6dbaa62c390508a1421a9759339dadcdd153
+                                 {"eligible": true}; 3 agree, 2 idle
+ 6  reveal (A, wrong price)      0x362cbadf00fa7cb7f5baa54bc84620db4a999b40eb8e78f217a970a8c2e34476
+                                 price 299999 instead of 300000 -> FINISHED_WITH_ERROR "commitment mismatch"; 4 agree, 1 idle
+ 7  reveal (A)                   0xb650290b34afb4f824bfad54c91bbb741747b45323801cb8a452167c7bdcfc8a
+                                 {"eligible": true}; 4 agree, 1 idle
+ 8  evaluate (owner)             0xf5cc681893f9a471649e3af16bea1dead67e413a1dd2e42cd328365a3accdad2
+                                 {"disqualified": [], "reserves": [B], "status": "AWARDED", "winner": A}
+                                 votes: 3 agree, 2 DISAGREE (consensus by majority; see below)
+ 9  decline (A)                  0xa57539d5044a74afc23569feb64fed453e32536462c0f0a2a18991b2674c8e11
+                                 {"reserves": [], "status": "AWARDED", "winner": B}; 3 agree, 2 idle
+10  accept (B)                   0x8bcc161ad4db1aee0566a14fda6fb06e7be41f4a1a5d090cba38e77b72c1df35
+                                 {"status": "ACCEPTED", "winner": B}; 3 agree, 2 idle
+
+The stored evaluation (get_tender_json(0) after transaction 8)
+--------------------------------------------------------------
+A  DELIVERY_PLAN FULL     "Week 1-2: schedule page with weekly programme and presenter pages. Week 3-5: live player on
+                           Icecast with a mobile-friendly mini player. Week 6-8: searchable archive of past shows"
+   TEAM          FULL     "Team: Deniz (8 years building radio streaming sites) and Mert (front-end)."
+   HANDOVER      FULL     "Handover: a written manual and two training sessions for volunteers."
+   quality 10000 bp, price 6666 bp, total 8999 bp
+B  DELIVERY_PLAN PARTIAL  "We will deliver the schedule page, the live player and the archive of past shows within
+                           eight weeks."
+   TEAM          PARTIAL  "Our team has built several business websites."
+   HANDOVER      PARTIAL  "Documentation is included at the end of the project."
+   quality 5000 bp, price 10000 bp, total 6500 bp
+ranking [A, B]; disqualified []; award: winner A, reserve B, accept_until 1796640216
+Every quotation is the bid's own words. The arithmetic matches the contract by hand:
+  A: 0.70 x 10000 + 0.30 x (200000 x 10000 / 300000 = 6666) = 8999;  B: 0.70 x 5000 + 0.30 x 10000 = 6500.
+After transactions 9 and 10: award.history = [{"bidder": A, "why": "DECLINED"}], winner B, status ACCEPTED.
+
+About the votes on the evaluation
+---------------------------------
+Two of the five validators voted "disagree" on transaction 8 and three agreed, so the evaluation passed by majority in
+the first round. A transaction receipt records votes, not reasons. Under this contract's rule, a validator disagrees when
+its own grading gives a different outcome (another disqualification or another order) or any grade two steps away from
+the leader's. For example, B's vague delivery plan graded MISSING would disqualify B, because that criterion is
+mandatory. This run shows that the validator function decides, rather than echoing the leader. It does not show which
+of the two readings is "right". On every other transaction the stopped validators are shown as "idle" (stopped after
+quorum, not a disagreement). Models named in the receipts of stopped validators in this run include gpt-6.1-sol,
+qwen3.8-27b, kimi-k2.7-code, gpt-oss-120b, mistral-large-2512, minimax-m3, claude-sonnet-5.5, glm-5.3 and
+deepseek-v4.1-flash.
+
+What this run does and does not show
+------------------------------------
+* It shows the whole lifecycle on the real network with real models: sealed commitments that reveal nothing, a wrong
+  reveal refused, two reveals, a validator-graded evaluation with quoted evidence and code-computed scores, a decline
+  passing the award to the reserve, and the reserve accepting.
+* One run, two bids; it is not a measure of grading accuracy. Disqualification, ties, budget, lapsed awards (pass_on),
+  cancellation and UNREADABLE are covered by the tests (tests/direct, tests/glsim), not by this run.
+* Test accounts on a test network; no money moved.
